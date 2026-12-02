@@ -89,16 +89,13 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 ### Setup interno
 
-- Migración a arquitectura "una codebase, múltiples instancias":
-  - `homeassistant` → `~/.alexa-mcp/personal/auth.json`
-  - `homeassistant-pa` → `~/.alexa-mcp/pa/auth.json`
-- `alexa-mcp-pa/` archivado como `alexa-mcp-pa.bak/` (a borrar cuando ya no se necesite).
+- Migración a arquitectura "una codebase, múltiples instancias": cada cuenta usa su propio directorio bajo `~/.alexa-mcp/<instancia>/auth.json`. La copia separada que existía para la segunda cuenta quedó archivada.
 
 ## 2026-05-15 — v1.0.0
 
 ### Initial public release
 
-- Repo publicado en <https://github.com/RenatoAscencio/alexa-mcp>
+- Repo publicado en <https://github.com/serversmx/alexa-mcp> (antes `RenatoAscencio/alexa-mcp`; GitHub redirige)
 - Bump @modelcontextprotocol/sdk → 1.29.0, zod → 4.4.3 (deps actualizadas, vulnerabilidades altas/moderadas resueltas)
 - README en inglés, LICENSE MIT
 
