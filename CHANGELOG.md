@@ -20,6 +20,13 @@ Bitácora cronológica de cambios significativos en este proyecto.
 - `voice-history.js` (nuevo, sin red): ventanas por día con zona horaria y DST; como `alexa-remote2` devuelve una sola página (10 registros), una ventana llena se divide a la mitad y se vuelve a pedir.
 - Verificado contra una cuenta real: 90 noches, 250 peticiones, 820 registros, ninguna ventana truncada.
 
+### Nueva herramienta `alexa_delete_routine`
+
+- Borra una rutina con `DELETE /api/behaviors/automations/{automationId}`. `alexa-remote2` solo trae listar y ejecutar rutinas. Ojo: la ruta `/api/behaviors/v2/automations/{id}` (la de listar) **no** sirve para borrar: responde 404 sin cuerpo incluso con GET.
+- Seguro por diseño: exige `automationId` **y** el nombre exacto; si no coinciden, o la rutina no existe, no borra nada. Devuelve la definición borrada para poder recrearla en la app.
+- `routines.js` (nuevo, sin red): `findRoutineToDelete()` y `describeRoutine()`, con `test/routines.test.mjs`. `alexa-client.js`: `deleteRoutine()` vuelve a leer la lista antes de borrar.
+- Verificado contra una cuenta real: se borró una rutina existente (73 → 72 rutinas, solo desapareció esa).
+
 ## 2026-11-09 — v1.1.2
 
 ### Dependencias al día y vulnerabilidades corregidas
