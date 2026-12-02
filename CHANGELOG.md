@@ -13,6 +13,13 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 ## Sin publicar
 
+### Modo remoto (HTTP) y Docker
+
+- `src/http.js`: MCP por Streamable HTTP en `POST /mcp`, sin estado (un servidor MCP por petición y un solo `AlexaClient` compartido). Exige `Authorization: Bearer` con `MCP_ACCESS_TOKEN` de al menos 32 bytes aleatorios, compara en tiempo constante y rechaza peticiones con `Origin`. `GET /healthz` es una comprobación de vida.
+- `src/server.js`: `createServer()` registra las 23 tools; `src/index.js` queda como entrada stdio de 5 líneas. Las tools no cambiaron al moverse.
+- `Dockerfile` (node 24, usuario `node`, datos en `/data`, healthcheck) y `.dockerignore`.
+- Este modo ya corría en producción desde una imagen construida a mano el 2026-11-09; ahora vive en el repo.
+
 ### `alexa_query_device` ya lee los sensores del Echo (PR #4)
 
 - Los sensores integrados del Echo (temperatura, movimiento, luz) son componentes del dispositivo y `/api/phoenix/state` solo responde por ellos con `entityType: "ENTITY"`. Antes siempre fallaban con `TargetApplianceNotFoundException`. Ahora se consulta como `APPLIANCE` y lo que Amazon rechace se reintenta como `ENTITY`.

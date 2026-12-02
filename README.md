@@ -241,13 +241,41 @@ With Claude Code: `claude mcp add alexa-work -e ALEXA_MCP_AUTH_DIR=/Users/you/.a
 
 ---
 
+## Remote mode (HTTP + Docker)
+
+Besides stdio, the server can run as a remote MCP endpoint (Streamable HTTP), for example on a home server, so several clients can share one Amazon session.
+
+- Entry point: `node src/http.js`. MCP lives at `POST /mcp`, and `GET /healthz` is a liveness check. It only says the process is up, not that the Amazon session is valid.
+- Auth: every request needs `Authorization: Bearer <MCP_ACCESS_TOKEN>`. The server refuses to start unless the token has at least 32 random bytes (hex or base64), for example `openssl rand -hex 32`. Requests with an `Origin` header are rejected (no browser clients).
+- Env: `MCP_ACCESS_TOKEN` (required), `PORT` (default `3000`), `ALEXA_MCP_AUTH_DIR` (`/data` in the image).
+
+<details>
+<summary>Docker</summary>
+
+```bash
+docker build -t alexa-mcp .
+
+# Create the session on a machine with a browser first (npm run auth),
+# then copy that auth.json into a directory the container user (UID 1000) can write:
+docker run -d --name alexa-mcp \
+  -e MCP_ACCESS_TOKEN="$(openssl rand -hex 32)" \
+  -v /srv/alexa-mcp/data:/data \
+  -p 127.0.0.1:3000:3000 \
+  alexa-mcp
+```
+
+Mount the whole directory, not just `auth.json`: token refreshes are written next to it (`auth.json.prev` is kept as a backup). Give each deployment its own session. Two processes refreshing the same registration can invalidate each other. Put a TLS reverse proxy in front if the endpoint leaves your LAN.
+
+</details>
+
+---
+
 ## Security
 
 - `.auth-data/` (or your `ALEXA_MCP_AUTH_DIR`) holds your session cookies. Treat it like a password: anyone with that file can control your Alexa account. It is git-ignored; never commit or share it.
 - The auth file is written with mode `0600` (owner read/write only).
 - The server runs **locally** and talks to Amazon directly. No third-party services are involved.
-- The MCP transport is **stdio only**: the server opens no network port while running (only `npm run auth` briefly listens on `localhost:3457`).
-- HTTP-related transitive dependencies of `@modelcontextprotocol/sdk` (`hono`, `express`, ...) are in `node_modules` but never executed by this server.
+- In stdio mode the server opens no network port (only `npm run auth` briefly listens on `localhost:3457`). Remote mode listens on `PORT` and requires the bearer token on every request.
 
 <details>
 <summary>Known upstream advisory</summary>
@@ -285,7 +313,9 @@ With Claude Code: `claude mcp add alexa-work -e ALEXA_MCP_AUTH_DIR=/Users/you/.a
 ```
 alexa-mcp/
 ├── src/
-│   ├── index.js         # MCP server entry point, registers all 23 tools
+│   ├── index.js         # stdio entry point
+│   ├── http.js          # Remote entry point: Streamable HTTP on /mcp with bearer auth
+│   ├── server.js        # createServer(): registers all 23 tools
 │   ├── alexa-client.js  # Thin wrapper around alexa-remote2
 │   ├── voice-history.js # Time windows and paging for alexa_get_voice_history
 │   ├── routines.js      # ID + name safety check for alexa_delete_routine
@@ -293,6 +323,7 @@ alexa-mcp/
 │   └── auth.js          # Interactive auth flow (run once)
 ├── test/                # Offline tests (node --test)
 ├── docs/assets/         # README images
+├── Dockerfile           # Image for remote mode (node src/http.js, data in /data)
 ├── package.json
 └── LICENSE
 ```

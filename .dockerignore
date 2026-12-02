@@ -1,0 +1,8 @@
+# Only the application and locked dependencies belong in the build context.
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+!Dockerfile
+!.dockerignore
