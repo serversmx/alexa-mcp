@@ -11,7 +11,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { homedir } from 'os';
 import { findRoutineToDelete } from './routines.js';
-import { findDeviceToChange, assertNotInGroup } from './devices.js';
+import { findDeviceToChange, assertNotInGroup, isEnablement } from './devices.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -50,6 +50,16 @@ export class AlexaClient {
   }
 
   async init() {
+    if (this.initialized) return;
+    if (!this._initPromise) {
+      this._initPromise = this._initialize().finally(() => {
+        this._initPromise = null;
+      });
+    }
+    return this._initPromise;
+  }
+
+  async _initialize() {
     if (this.initialized) return;
 
     const savedAuth = this._loadAuth();
@@ -174,10 +184,20 @@ export class AlexaClient {
     const device = findDeviceToChange(await this.getSmarthomeDevices(), applianceId, expectedName);
     this._enrichCookie();
     await new Promise((resolve, reject) => {
-      this.alexa.setEnablementForSmarthomeDevice(applianceId, enabled, (err) =>
-        err ? reject(err) : resolve()
+      this.alexa.setEnablementForSmarthomeDevice(applianceId, enabled, (err, res) =>
+        err ? reject(err) : resolve(res)
       );
-    });
+    }).then((res) =>
+      this._confirm(
+        async () => {
+          const now = (await this.getSmarthomeDevices()).find(
+            (d) => d.legacyAppliance && d.legacyAppliance.applianceId === applianceId
+          );
+          return !!now && isEnablement(now.enablement, enabled);
+        },
+        `Amazon answered ${JSON.stringify(res)} but "${expectedName}" is not ${enabled ? 'enabled' : 'disabled'} yet. Check it with alexa_list_smarthome_summary.`
+      )
+    );
     return device;
   }
 
@@ -186,8 +206,16 @@ export class AlexaClient {
     assertNotInGroup(await this.getSmarthomeGroups(), device, expectedName);
     this._enrichCookie();
     await new Promise((resolve, reject) => {
-      this.alexa.deleteSmarthomeDevice(applianceId, (err) => (err ? reject(err) : resolve()));
-    });
+      this.alexa.deleteSmarthomeDevice(applianceId, (err, res) => (err ? reject(err) : resolve(res)));
+    }).then((res) =>
+      this._confirm(
+        async () =>
+          !(await this.getSmarthomeDevices()).some(
+            (d) => d.legacyAppliance && d.legacyAppliance.applianceId === applianceId
+          ),
+        `Amazon answered ${JSON.stringify(res)} but "${expectedName}" is still listed. It may not have been deleted.`
+      )
+    );
     return device;
   }
 
@@ -331,11 +359,29 @@ export class AlexaClient {
     await new Promise((resolve, reject) => {
       this.alexa.httpsGet(
         `/api/behaviors/automations/${encodeURIComponent(automationId)}`,
-        (err) => (err ? reject(err) : resolve()),
+        (err, res) => (err ? reject(err) : resolve(res)),
         { method: 'DELETE' }
       );
-    });
+    }).then((res) =>
+      this._confirm(
+        async () => !(await this.getRoutines()).some((r) => r.automationId === automationId),
+        `Amazon answered ${JSON.stringify(res)} but routine "${expectedName}" is still listed. It may not have been deleted.`
+      )
+    );
     return routine;
+  }
+
+  /**
+   * alexa-remote2 reports some HTTP errors (a JSON body with a 4xx status) as
+   * success, so a write is only reported as done once a fresh read shows it.
+   * Retries a few times because Amazon's lists can lag behind the write.
+   */
+  async _confirm(check, failMessage, { attempts = 3, delayMs = this.confirmDelayMs ?? 1500 } = {}) {
+    for (let i = 0; i < attempts; i++) {
+      if (i) await new Promise((r) => setTimeout(r, delayMs));
+      if (await check()) return;
+    }
+    throw new Error(failMessage);
   }
 
   // --- Lists ---
@@ -479,7 +525,7 @@ export class AlexaClient {
     this._enrichCookie();
     return new Promise((resolve, reject) => {
       this.alexa.getCustomerHistoryRecords(
-        { startTime, endTime, filter: true, forceRequest: true },
+        { startTime, endTime, filter: false, forceRequest: true },
         (err, records) => {
           if (err) return reject(err);
           resolve(

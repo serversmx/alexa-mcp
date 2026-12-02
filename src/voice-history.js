@@ -72,12 +72,20 @@ export function nightWindows({ days, startHour, endHour, timeZone, now = Date.no
 export async function collectHistory(
   fetchFn,
   windows,
-  { pageCap = 10, minWindowMs = 5 * 60 * 1000 } = {}
+  { pageCap = 10, minWindowMs = 5 * 60 * 1000, maxRequests = 600 } = {}
 ) {
   const byKey = new Map();
   const truncated = [];
+  let requests = 0;
+  let budgetExhausted = false;
 
   async function visit(start, end) {
+    if (requests >= maxRequests) {
+      budgetExhausted = true;
+      truncated.push([start, end]);
+      return;
+    }
+    requests++;
     const page = await fetchFn(start, end);
     const inWindow = page.filter((r) => r.timestamp >= start && r.timestamp <= end);
     if (inWindow.length >= pageCap) {
@@ -94,7 +102,7 @@ export async function collectHistory(
 
   for (const [start, end] of windows) await visit(start, end);
   const records = [...byKey.values()].sort((a, b) => a.timestamp - b.timestamp);
-  return { records, truncated };
+  return { records, truncated, requests, budgetExhausted };
 }
 
 function wallClock(epochMs, timeZone) {
@@ -114,4 +122,14 @@ export function formatRecord(r, timeZones) {
     alexa: r.alexa,
     serialNumber: r.serialNumber,
   };
+}
+
+// Utterances that are only a wake word or noise; alexa-remote2 drops these
+// itself when called with filter: true, but that also hides how full a page
+// was, so they are fetched unfiltered and dropped here after paging.
+const NOISE = new Set(['', ',', 'alexa', 'echo', 'computer', 'amazon', 'ziggy', 'stopp']);
+
+/** True for records worth showing: something was actually said. */
+export function isMeaningful(record) {
+  return !NOISE.has(String(record.said || '').trim().toLowerCase());
 }

@@ -22,7 +22,11 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 - Las tools que borran o cambian cosas llevan anotaciones MCP (`destructiveHint`, `readOnlyHint`) para que el cliente distinga las de solo lectura de las destructivas.
 - `summarizeDevices()` ya no truena si un dispositivo no tiene nombre.
-- `test/query.test.mjs`: pruebas sin red del reintento `ENTITY` y de la guarda de arriba. `npm test` corre 4 archivos.
+- Las escrituras se confirman con una lectura nueva: `alexa-remote2` entrega algunos errores HTTP (4xx con JSON) como éxito, así que `alexa_delete_routine`, `alexa_delete_smarthome_device` y `alexa_set_device_enabled` solo reportan éxito si la lista ya refleja el cambio (3 intentos, 1.5 s entre cada uno).
+- `alexa_delete_smarthome_device` no borra si algún grupo trae su lista de miembros en una forma desconocida: falla cerrado.
+- `alexa_get_voice_history`: se piden los registros sin filtrar para que una página de 10 se reconozca como llena (antes la librería descartaba registros y la paginación se saltaba algunos). El ruido (solo palabra de activación) se quita después. Tope de 600 peticiones por consulta, con aviso si se alcanza.
+- `init()` comparte una sola inicialización entre llamadas simultáneas (el resumen pedía dispositivos y grupos a la vez y se inicializaba dos veces).
+- `test/query.test.mjs` y `test/safety.test.mjs`: pruebas sin red de todas estas guardas. `npm test` corre 5 archivos.
 - `npm audit fix`: `cross-spawn` (crítica), `http-proxy-middleware` y `ws` (altas), todas dependencias indirectas del proxy de `npm run auth`. Quedan 3 bajas de `cookie` vía `alexa-cookie2` (upstream, sin fix).
 - `package.json`: URLs del repo apuntan a `serversmx/alexa-mcp`.
 - Son 23 tools en total.

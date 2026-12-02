@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { readFileSync } from 'node:fs';
 import { AlexaClient } from './alexa-client.js';
-import { nightWindows, collectHistory, formatRecord } from './voice-history.js';
+import { nightWindows, collectHistory, formatRecord, isMeaningful } from './voice-history.js';
 import { describeRoutine } from './routines.js';
 import { summarizeDevices } from './devices.js';
 
@@ -861,13 +861,13 @@ server.registerTool(
         endHour: nightEndHour,
         timeZone: zone,
       });
-      const { records, truncated } = await collectHistory(
+      const { records, truncated, requests, budgetExhausted } = await collectHistory(
         (start, end) => client.getVoiceHistory(start, end),
         windows
       );
-      const matching = serialNumber
-        ? records.filter((r) => r.serialNumber === serialNumber)
-        : records;
+      const matching = records.filter(
+        (r) => isMeaningful(r) && (!serialNumber || r.serialNumber === serialNumber)
+      );
       return {
         content: [
           {
@@ -876,6 +876,11 @@ server.registerTool(
               {
                 count: matching.length,
                 truncatedWindows: truncated.length,
+                requests,
+                ...(budgetExhausted && {
+                  warning:
+                    'Stopped at the request limit; older windows were not read. Narrow the time window or use fewer days.',
+                }),
                 records: matching.map((r) =>
                   formatRecord(r, [zone, ...extraTimeZones.filter((tz) => tz !== zone)])
                 ),

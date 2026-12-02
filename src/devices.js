@@ -94,6 +94,12 @@ export function groupsContaining(groups, device) {
 
 /** Refuse to delete a device that a group still lists, so no group is left with a dead entry. */
 export function assertNotInGroup(groups, device, name) {
+  const odd = groupListOf(groups).filter((g) => !Array.isArray(g.applianceIds));
+  if (odd.length > 0) {
+    throw new Error(
+      `Could not read the members of group(s): ${odd.map((g) => g.name).join(', ')}. Nothing deleted.`
+    );
+  }
   const inGroups = groupsContaining(groups, device);
   if (inGroups.length > 0) {
     throw new Error(
@@ -129,4 +135,9 @@ export function summarizeDevices(devices, groups = []) {
         (a.name || '').localeCompare(b.name || '') ||
         (a.applianceId || '').localeCompare(b.applianceId || '')
     );
+}
+
+/** True when an enablement value from Amazon (e.g. "ENABLED"/"DISABLED") matches the wanted state. */
+export function isEnablement(value, enabled) {
+  return String(value || '').toUpperCase() === (enabled ? 'ENABLED' : 'DISABLED');
 }
