@@ -10,6 +10,8 @@ import {
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { homedir } from 'os';
+import { findRoutineToDelete } from './routines.js';
+import { findDeviceToChange, assertNotInGroup, isEnablement } from './devices.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -48,6 +50,16 @@ export class AlexaClient {
   }
 
   async init() {
+    if (this.initialized) return;
+    if (!this._initPromise) {
+      this._initPromise = this._initialize().finally(() => {
+        this._initPromise = null;
+      });
+    }
+    return this._initPromise;
+  }
+
+  async _initialize() {
     if (this.initialized) return;
 
     const savedAuth = this._loadAuth();
@@ -168,14 +180,86 @@ export class AlexaClient {
     });
   }
 
+  async setDeviceEnabled(applianceId, expectedName, enabled) {
+    const device = findDeviceToChange(await this.getSmarthomeDevices(), applianceId, expectedName);
+    this._enrichCookie();
+    await new Promise((resolve, reject) => {
+      this.alexa.setEnablementForSmarthomeDevice(applianceId, enabled, (err, res) =>
+        err ? reject(err) : resolve(res)
+      );
+    }).then((res) =>
+      this._confirm(
+        async () => {
+          const now = (await this.getSmarthomeDevices()).find(
+            (d) => d.legacyAppliance && d.legacyAppliance.applianceId === applianceId
+          );
+          return !!now && isEnablement(now.enablement, enabled);
+        },
+        `Amazon answered ${JSON.stringify(res)} but "${expectedName}" is not ${enabled ? 'enabled' : 'disabled'} yet. Check it with alexa_list_smarthome_summary.`
+      )
+    );
+    return device;
+  }
+
+  async deleteSmarthomeDevice(applianceId, expectedName) {
+    const device = findDeviceToChange(await this.getSmarthomeDevices(), applianceId, expectedName);
+    assertNotInGroup(await this.getSmarthomeGroups(), device, expectedName);
+    this._enrichCookie();
+    await new Promise((resolve, reject) => {
+      this.alexa.deleteSmarthomeDevice(applianceId, (err, res) => (err ? reject(err) : resolve(res)));
+    }).then((res) =>
+      this._confirm(
+        async () =>
+          !(await this.getSmarthomeDevices()).some(
+            (d) => d.legacyAppliance && d.legacyAppliance.applianceId === applianceId
+          ),
+        `Amazon answered ${JSON.stringify(res)} but "${expectedName}" is still listed. It may not have been deleted.`
+      )
+    );
+    return device;
+  }
+
   async querySmarthomeDevices(entityIds) {
     await this.init();
-    return new Promise((resolve, reject) => {
-      this.alexa.querySmarthomeDevices(entityIds, (err, result) => {
-        if (err) return reject(err);
-        resolve(result);
+    const query = (ids, entityType) =>
+      new Promise((resolve, reject) => {
+        this.alexa.querySmarthomeDevices(
+          ids.map((id) => ({ entityId: id, entityType })),
+          (err, result) => {
+            if (err) return reject(err);
+            resolve(result || {});
+          }
+        );
       });
-    });
+
+    // Echo-hosted endpoints (temperature sensors, acoustic sensors) are
+    // components of the Echo device, and /api/phoenix/state only answers for
+    // them with entityType ENTITY; plain appliances need APPLIANCE. Query as
+    // APPLIANCE first, then retry whatever Amazon rejected as ENTITY.
+    const result = await query(entityIds, 'APPLIANCE');
+    const missing = new Set(entityIds);
+    for (const ds of result.deviceStates || []) {
+      if (ds.entity && ds.entity.entityId) missing.delete(ds.entity.entityId);
+    }
+    if (missing.size) {
+      let retry;
+      try {
+        retry = await query([...missing], 'ENTITY');
+      } catch {
+        // Keep the APPLIANCE answer (and its errors) if the retry itself fails.
+        return result;
+      }
+      result.deviceStates = (result.deviceStates || []).concat(
+        retry.deviceStates || []
+      );
+      // TargetApplianceNotFoundException for the retried ids is now stale
+      result.errors = (result.errors || []).filter(
+        (e) => !(retry.deviceStates || []).some(
+          (ds) => ds.entity && e.entity && ds.entity.entityId === e.entity.entityId
+        )
+      );
+    }
+    return result;
   }
 
   // --- Announcements ---
@@ -267,6 +351,41 @@ export class AlexaClient {
         resolve({ success: true });
       });
     });
+  }
+
+  async deleteRoutine(automationId, expectedName) {
+    const routine = findRoutineToDelete(await this.getRoutines(), automationId, expectedName);
+    this._enrichCookie();
+    await new Promise((resolve, reject) => {
+      this.alexa.httpsGet(
+        `/api/behaviors/automations/${encodeURIComponent(automationId)}`,
+        (err, res) => (err ? reject(err) : resolve(res)),
+        { method: 'DELETE' }
+      );
+    }).then((res) =>
+      this._confirm(
+        async () => !(await this.getRoutines()).some((r) => r.automationId === automationId),
+        `Amazon answered ${JSON.stringify(res)} but routine "${expectedName}" is still listed. It may not have been deleted.`
+      )
+    );
+    return routine;
+  }
+
+  /**
+   * alexa-remote2 reports some HTTP errors (a JSON body with a 4xx status) as
+   * success, so a write is only reported as done once a fresh read shows it.
+   * Retries a few times because Amazon's lists can lag behind the write.
+   */
+  async _confirm(check, failMessage, { attempts = 4, delayMs = this.confirmDelayMs ?? 2000 } = {}) {
+    for (let i = 0; i < attempts; i++) {
+      if (i) await new Promise((r) => setTimeout(r, delayMs));
+      try {
+        if (await check()) return;
+      } catch {
+        // A failed re-read is "not confirmed yet", not proof the write failed.
+      }
+    }
+    throw new Error(failMessage);
   }
 
   // --- Lists ---
@@ -396,6 +515,33 @@ export class AlexaClient {
         (err) => {
           if (err) return reject(err);
           resolve({ success: true });
+        }
+      );
+    });
+  }
+
+  // --- Voice History ---
+
+  async getVoiceHistory(startTime, endTime) {
+    await this.init();
+    // Served from www.amazon.com's privacy pages; add the at-main/ubid-main
+    // aliases the way the group calls do, in case only regional cookies exist.
+    this._enrichCookie();
+    return new Promise((resolve, reject) => {
+      this.alexa.getCustomerHistoryRecords(
+        { startTime, endTime, filter: false, forceRequest: true },
+        (err, records) => {
+          if (err) return reject(err);
+          resolve(
+            (records || []).map((r) => ({
+              timestamp: r.creationTimestamp,
+              device: r.name,
+              serialNumber: r.deviceSerialNumber,
+              said: r.description?.summary || '',
+              alexa: r.alexaResponse || '',
+              wakeWordOnly: r.data?.utteranceType === 'WAKE_WORD_ONLY',
+            }))
+          );
         }
       );
     });

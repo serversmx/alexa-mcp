@@ -1,103 +1,196 @@
-# alexa-mcp
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="alexa-mcp: control Amazon Alexa from Claude and any MCP client" width="100%">
+</p>
 
-> An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that lets Claude — and any other MCP-compatible LLM — control Amazon Alexa devices: speak announcements, send text commands, manage smart-home groups, run routines, and more.
+<p align="center">
+  <b>An MCP server that lets Claude (and any MCP-compatible LLM) control your Amazon Alexa and Echo devices.</b><br>
+  Announcements, text commands, smart-home control, routines, lists, volume and voice history, in plain language.
+</p>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org)
-
-Built on top of [`alexa-remote2`](https://github.com/Apollon77/alexa-remote) (the actively maintained client for Amazon's internal Alexa API).
-
----
-
-## Features
-
-18 tools exposed over MCP, grouped by domain:
-
-**Devices**
-- `alexa_list_devices` — list every Echo in the account with serial, type, online status
-- `alexa_set_volume` / `alexa_get_volumes` — read or change volume per device
-- `alexa_do_not_disturb` — toggle DND on a device
-
-**Voice & messaging**
-- `alexa_announce` — push a spoken announcement to a specific Echo
-- `alexa_text_command` — send a text command as if you spoke it ("turn on the kitchen lights")
-- `alexa_speak_ssml` — make Alexa speak SSML for fine-grained voice control
-
-**Smart home**
-- `alexa_list_smarthome_devices` — list all paired smart-home devices (lights, sensors, switches…)
-- `alexa_query_device` — read the current state of one or more devices
-- `alexa_list_groups` / `alexa_create_group` / `alexa_update_group` / `alexa_delete_group` — manage rooms / groups
-
-**Routines**
-- `alexa_list_routines` — list every routine in the account
-- `alexa_execute_routine` — run a routine by passing its automation definition
-
-**Lists**
-- `alexa_list_lists` — list shopping / to-do / custom lists
-- `alexa_get_list_items` — read items from a list
-- `alexa_add_list_item` — append an item to a list
+<p align="center">
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-yellow.svg"></a>
+  <a href="https://nodejs.org"><img alt="Node.js >= 18" src="https://img.shields.io/badge/node-%3E%3D18-brightgreen"></a>
+  <a href="https://modelcontextprotocol.io"><img alt="MCP" src="https://img.shields.io/badge/MCP-server-6c5ce7"></a>
+  <img alt="23 tools" src="https://img.shields.io/badge/tools-23-00caff">
+  <a href="https://github.com/serversmx/alexa-mcp/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/serversmx/alexa-mcp?style=social"></a>
+</p>
 
 ---
 
-## Requirements
+## What you can do
 
-- **Node.js ≥ 18**
-- An Amazon account with at least one registered Alexa/Echo device
-- An MCP-compatible client ([Claude Desktop](https://claude.ai/download), Claude Code, etc.)
+Once connected, just talk to Claude:
+
+- *"Announce on the kitchen Echo that dinner is ready."*
+- *"Turn off all the lights."*
+- *"What temperature does the living room Echo sensor read?"*
+- *"Add milk and eggs to my shopping list."*
+- *"Run my 'Good night' routine."*
+- *"Which Echo turned on the lights last night?"*
+- *"Set the bedroom speaker to 30% and enable Do Not Disturb."*
+
+Illustrative example (the exact wording of replies will vary):
+
+> **You:** Which Echo turned on the lights last night?
+>
+> **Claude:** *(calls `alexa_get_voice_history` for the night hours of the last day)* At 02:14 the "Hallway Echo" heard "turn on the lights" and Alexa answered "OK". No other device heard anything around that time.
 
 ---
 
-## Installation
+## Quick start
+
+**1. Clone and install** (Node.js 18 or newer)
 
 ```bash
-git clone https://github.com/<your-user>/alexa-mcp.git
+git clone https://github.com/serversmx/alexa-mcp.git
 cd alexa-mcp
 npm install
 ```
 
----
-
-## Authentication
-
-Amazon's Alexa API is private and requires a real browser-based login (no API keys). The MCP ships with an interactive auth helper:
+**2. Log in to Amazon once**
 
 ```bash
 npm run auth
 ```
 
-This will:
+Open the printed URL (`http://localhost:3457`), sign in with your normal Amazon account, and the session is saved locally.
 
-1. Start a local HTTP proxy on `http://localhost:3457`.
-2. Print a URL you open in your browser.
-3. You log in with your normal Amazon credentials (handles 2FA / OTP correctly because it's the actual Amazon page, just proxied).
-4. The proxy intercepts the resulting session cookies and saves them to `.auth-data/auth.json` (mode `0600`, never committed — see [Security](#security)).
-
-You only need to run this once. From then on, `alexa-remote2` refreshes tokens automatically. If you ever see `Authentication failed`, just re-run `npm run auth`.
-
-> **Region note:** the helper defaults to `amazon.com` and Spanish locale (`es-MX`). If your account lives in another marketplace (`amazon.de`, `amazon.co.uk`, `amazon.com.mx`, etc.) edit `src/auth.js` accordingly. PRs welcome to make this configurable via env vars.
-
-### Multiple Alexa accounts (multi-instance)
-
-A single clone of this repo can serve **multiple Alexa accounts** by setting the `ALEXA_MCP_AUTH_DIR` env var to point at a per-instance directory:
+**3. Add it to your MCP client**
 
 ```bash
-# Authenticate the personal account
-ALEXA_MCP_AUTH_DIR=~/.alexa-mcp/personal npm run auth
-
-# Authenticate a second (e.g. work) account
-ALEXA_MCP_AUTH_DIR=~/.alexa-mcp/work npm run auth
+claude mcp add alexa -- node /absolute/path/to/alexa-mcp/src/index.js
 ```
 
-Each instance keeps its own `auth.json` in its own directory, so they never collide. The default (when `ALEXA_MCP_AUTH_DIR` is unset) remains the project-local `.auth-data/` for the simple single-account case. See [Usage with Claude Desktop](#usage-with-claude-desktop) below for how to register two MCP servers from the same code.
+Using Claude Desktop or another client? See [Client configuration](#client-configuration). Restart the client and ask it to list your Echo devices.
 
 ---
 
-## Usage with Claude Desktop
+## How it works
 
-Add the server to your Claude Desktop config:
+```mermaid
+flowchart LR
+    A["MCP client<br/>(Claude Desktop, Claude Code, ...)"] -- "stdio (MCP)" --> B["alexa-mcp<br/>src/index.js"]
+    B --> C["alexa-remote2"]
+    C -- "HTTPS" --> D["Amazon Alexa cloud"]
+    D --> E["Echo devices"]
+    D --> F["Smart-home devices<br/>lights, sensors, switches"]
+    G[("auth.json<br/>in ALEXA_MCP_AUTH_DIR")] <-.-> B
+```
 
-**macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-**Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+The server runs locally, talks to your MCP client over stdio, and talks to Amazon through [`alexa-remote2`](https://github.com/Apollon77/alexa-remote). Your session cookies live in `auth.json` on your machine and nowhere else.
+
+---
+
+## Tool reference
+
+23 tools, grouped by domain. Tools marked ⚠️ change or delete things, see [Safety checks](#safety-checks).
+
+### Devices
+
+| Tool | What it does |
+|---|---|
+| `alexa_list_devices` | List every Echo in the account with serial number, type and online status |
+| `alexa_set_volume` | Set the volume (0-100) of one Echo |
+| `alexa_get_volumes` | Read the current volume of all Echo devices |
+| `alexa_do_not_disturb` | Enable or disable Do Not Disturb on one Echo |
+
+### Speech and announcements
+
+| Tool | What it does |
+|---|---|
+| `alexa_announce` | Speak an announcement on a specific Echo |
+| `alexa_text_command` | Send a text command as if you had spoken it ("turn on the kitchen lights") |
+| `alexa_speak_ssml` | Make Alexa speak SSML for fine-grained voice control |
+
+### Smart home
+
+| Tool | What it does |
+|---|---|
+| `alexa_list_smarthome_devices` | List all paired smart-home devices (lights, switches, sensors...). The output can be very large |
+| `alexa_list_smarthome_summary` | Read-only compact listing: name, applianceId, enablement, category, manufacturer and groups |
+| `alexa_query_device` | Read the current state of one or more devices (on/off, brightness, temperature...) |
+| ⚠️ `alexa_set_device_enabled` | Enable or disable one device (the app's "Disable device" setting) |
+| ⚠️ `alexa_delete_smarthome_device` | Remove one device entry. Refuses if a group still lists it. Skill-linked devices reappear on the next discovery unless removed in the vendor app |
+
+### Groups and rooms
+
+| Tool | What it does |
+|---|---|
+| `alexa_list_groups` | List smart-home groups/rooms and the devices in each |
+| `alexa_create_group` | Create a group with a name and an optional list of appliance IDs |
+| `alexa_update_group` | Rename a group and set its full list of appliance IDs |
+| ⚠️ `alexa_delete_group` | Delete a group/room (the devices in it are kept) |
+
+### Routines
+
+| Tool | What it does |
+|---|---|
+| `alexa_list_routines` | List every routine with its triggers and actions |
+| `alexa_execute_routine` | Run a routine using its automation definition from `alexa_list_routines` |
+| ⚠️ `alexa_delete_routine` | Permanently delete one routine. Returns the deleted definition so you can recreate it in the Alexa app |
+
+### Lists
+
+| Tool | What it does |
+|---|---|
+| `alexa_list_lists` | List shopping, to-do and custom lists |
+| `alexa_get_list_items` | Read the items of a list |
+| `alexa_add_list_item` | Add an item to a list |
+
+### History
+
+| Tool | What it does |
+|---|---|
+| `alexa_get_voice_history` | Read-only: what was said to each Echo in a daily time window (night hours by default) over the last N days, which Echo heard it and what Alexa answered. Handy for tracking down an unexpected action |
+
+### Safety checks
+
+Tools marked ⚠️ change or delete things. Three of them (`alexa_delete_routine`, `alexa_set_device_enabled`, `alexa_delete_smarthome_device`) require **both the ID and the exact name** of the target (take them from `alexa_list_routines` or `alexa_list_smarthome_summary`). If they do not match, nothing is changed. This prevents the model from acting on the wrong item because of a typo or a stale ID.
+
+---
+
+## Requirements
+
+- Node.js 18 or newer
+- An Amazon account with at least one registered Alexa/Echo device
+- An MCP client such as [Claude Desktop](https://claude.ai/download) or Claude Code
+
+---
+
+## Authentication
+
+Amazon's Alexa API is private and needs a real browser login (no API keys). `npm run auth`:
+
+1. Starts a local HTTP proxy on `http://localhost:3457`.
+2. Prints a URL you open in your browser.
+3. You sign in with your normal Amazon credentials (2FA/OTP works because it is the real Amazon page, proxied).
+4. The proxy captures the session and saves it to `.auth-data/auth.json` (mode `0600`, git-ignored).
+
+You only need to do this once. `alexa-remote2` refreshes tokens automatically. If you ever see `Authentication failed`, re-run `npm run auth`.
+
+> **Region note:** the helper defaults to `amazon.com` and the Spanish (`es-MX`) locale. If your account lives in another marketplace (`amazon.de`, `amazon.co.uk`, ...), edit `amazonPage` and `acceptLanguage` in `src/auth.js`. PRs to make this configurable are welcome.
+
+### Multiple Alexa accounts
+
+One clone can serve several accounts: set `ALEXA_MCP_AUTH_DIR` to a per-account directory. Each one keeps its own `auth.json`.
+
+```bash
+ALEXA_MCP_AUTH_DIR=~/.alexa-mcp/home npm run auth   # first account
+ALEXA_MCP_AUTH_DIR=~/.alexa-mcp/work npm run auth   # second account
+```
+
+When `ALEXA_MCP_AUTH_DIR` is unset, the project-local `.auth-data/` is used. Register one MCP server per account, each with its own `env` (see below).
+
+---
+
+## Client configuration
+
+### Claude Desktop
+
+Edit the config file:
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
@@ -112,91 +205,156 @@ Add the server to your Claude Desktop config:
 
 Restart Claude Desktop. The Alexa tools should appear in the tool picker.
 
-## Usage with Claude Code
+### Claude Code
 
 ```bash
 claude mcp add alexa -- node /absolute/path/to/alexa-mcp/src/index.js
 ```
 
-## Usage with other MCP clients
+### Other MCP clients
 
 Any client that speaks MCP over stdio works. Point it at `node /absolute/path/to/alexa-mcp/src/index.js`.
 
+<details>
+<summary>Two accounts side by side (home + work)</summary>
+
+```json
+{
+  "mcpServers": {
+    "alexa-home": {
+      "command": "node",
+      "args": ["/absolute/path/to/alexa-mcp/src/index.js"],
+      "env": { "ALEXA_MCP_AUTH_DIR": "/Users/you/.alexa-mcp/home" }
+    },
+    "alexa-work": {
+      "command": "node",
+      "args": ["/absolute/path/to/alexa-mcp/src/index.js"],
+      "env": { "ALEXA_MCP_AUTH_DIR": "/Users/you/.alexa-mcp/work" }
+    }
+  }
+}
+```
+
+With Claude Code: `claude mcp add alexa-work -e ALEXA_MCP_AUTH_DIR=/Users/you/.alexa-mcp/work -- node /absolute/path/to/alexa-mcp/src/index.js`
+
+</details>
+
 ---
 
-## Examples
+## Remote mode (HTTP + Docker)
 
-Once configured, you can ask Claude things like:
+Besides stdio, the server can run as a remote MCP endpoint (Streamable HTTP), for example on a home server, so several clients can share one Amazon session.
 
-- *"List my Echo devices and tell me which ones are online"*
-- *"Tell the kitchen Echo to remind everyone dinner is ready"*
-- *"Lower the volume of the living room speaker to 30%"*
-- *"Run the 'Good night' routine"*
-- *"Add milk and eggs to my shopping list"*
-- *"Which lights are currently on in the office?"*
+- Entry point: `node src/http.js`. MCP lives at `POST /mcp`, and `GET /healthz` is a liveness check. It only says the process is up, not that the Amazon session is valid.
+- Auth: every request needs `Authorization: Bearer <MCP_ACCESS_TOKEN>`. The server refuses to start unless the token has at least 32 random bytes (hex or base64), for example `openssl rand -hex 32`. Requests with an `Origin` header are rejected (no browser clients).
+- Env: `MCP_ACCESS_TOKEN` (required), `PORT` (default `3000`), `ALEXA_MCP_AUTH_DIR` (`/data` in the image).
+
+<details>
+<summary>Docker</summary>
+
+```bash
+docker build -t alexa-mcp .
+
+# Create the session on a machine with a browser first (npm run auth),
+# then copy that auth.json into a directory the container user (UID 1000) can write:
+docker run -d --name alexa-mcp \
+  -e MCP_ACCESS_TOKEN="$(openssl rand -hex 32)" \
+  -v /srv/alexa-mcp/data:/data \
+  -p 127.0.0.1:3000:3000 \
+  alexa-mcp
+```
+
+Mount the whole directory, not just `auth.json`: token refreshes are written next to it (`auth.json.prev` is kept as a backup). Give each deployment its own session. Two processes refreshing the same registration can invalidate each other. Put a TLS reverse proxy in front if the endpoint leaves your LAN.
+
+</details>
 
 ---
 
 ## Security
 
-- **`.auth-data/` is git-ignored** and contains your session cookies. Treat it like a password — anyone with that file can control your Alexa account.
-- The auth file is written with mode `0600` (owner-read-only).
-- This server runs **locally** and talks to Amazon directly. No third-party services are involved.
-- The MCP transport is **stdio only**. The server never opens a network port; it only talks to its parent process (Claude Desktop / Claude Code) via standard input/output.
-- The HTTP-related transitive dependencies of `@modelcontextprotocol/sdk` (`hono`, `express`, etc.) are present in `node_modules` but are **never executed** by this server.
+- `.auth-data/` (or your `ALEXA_MCP_AUTH_DIR`) holds your session cookies. Treat it like a password: anyone with that file can control your Alexa account. It is git-ignored; never commit or share it.
+- The auth file is written with mode `0600` (owner read/write only).
+- The server runs **locally** and talks to Amazon directly. No third-party services are involved.
+- In stdio mode the server opens no network port (only `npm run auth` briefly listens on `localhost:3457`). Remote mode listens on `PORT` and requires the bearer token on every request.
 
-### Known upstream advisory
+<details>
+<summary>Known upstream advisory</summary>
 
-`alexa-cookie2` (a transitive dep of `alexa-remote2`) currently pins an old version of `cookie` (`<0.7.0`) flagged as **low** severity. The fix is not available without downgrading `alexa-remote2` by 7 majors, which would break the integration. The vulnerability only affects parsing of malformed cookie names and does not impact normal use. Track upstream: [Apollon77/alexa-cookie2](https://github.com/Apollon77/alexa-cookie2).
+`alexa-cookie2` (a transitive dependency of `alexa-remote2`) pins an old `cookie` version (`<0.7.0`) flagged as **low** severity. The fix is not available without downgrading `alexa-remote2` by 7 majors, which would break the integration. It only affects parsing of malformed cookie names and does not impact normal use. Track upstream: [Apollon77/alexa-cookie2](https://github.com/Apollon77/alexa-cookie2).
+
+</details>
 
 ---
 
 ## Troubleshooting
 
+<details>
+<summary>Common problems and fixes</summary>
+
 | Symptom | What to try |
 |---|---|
-| `Authentication failed` / commands silently fail | Re-run `npm run auth` |
-| Commands "succeed" but the device does nothing | Verify the device is online in the official Alexa app |
-| MCP doesn't appear in Claude | Confirm the path in your client config is absolute, then restart the client |
+| `Authentication failed` / commands silently fail | Re-run `npm run auth` (with the right `ALEXA_MCP_AUTH_DIR` if you use several accounts) |
+| Commands "succeed" but the device does nothing | Check that the device is online in the official Alexa app |
+| MCP doesn't appear in Claude | Make sure the path in your client config is absolute, then restart the client |
 | Wrong language / region | Edit `amazonPage` and `acceptLanguage` in `src/auth.js`, then re-auth |
-| `EADDRINUSE` on port 3457 during auth | Kill whatever is using port 3457, or change `PROXY_PORT` in `src/auth.js` |
-| Asked to log in again soon after authenticating | Upgrade to v1.1.1 or later. Earlier versions rotated the Amazon token on every start and never saved the new one. The previous registration is kept in `auth.json.prev` |
+| `EADDRINUSE` on port 3457 during auth | Stop whatever uses port 3457, or change `PROXY_PORT` in `src/auth.js` |
+| Asked to log in again soon after authenticating | Upgrade to v1.1.1 or later. Earlier versions rotated the Amazon token on every start without saving it. The previous registration is kept in `auth.json.prev` |
+| One account works and the other doesn't | Confirm each server entry in your client config has its own `env.ALEXA_MCP_AUTH_DIR` |
+
+</details>
 
 ---
 
 ## Project structure
 
+<details>
+<summary>Show layout</summary>
+
 ```
 alexa-mcp/
 ├── src/
-│   ├── index.js         # MCP server entry point — registers all 18 tools
+│   ├── index.js         # stdio entry point
+│   ├── http.js          # Remote entry point: Streamable HTTP on /mcp with bearer auth
+│   ├── server.js        # createServer(): registers all 23 tools
 │   ├── alexa-client.js  # Thin wrapper around alexa-remote2
+│   ├── voice-history.js # Time windows and paging for alexa_get_voice_history
+│   ├── routines.js      # ID + name safety check for alexa_delete_routine
+│   ├── devices.js       # ID + name and group checks for the smart-home device tools
 │   └── auth.js          # Interactive auth flow (run once)
-├── .auth-data/          # OAuth tokens (created at first auth, git-ignored)
+├── test/                # Offline tests (node --test)
+├── docs/assets/         # README images
+├── Dockerfile           # Image for remote mode (node src/http.js, data in /data)
 ├── package.json
-├── LICENSE
-└── README.md
+└── LICENSE
 ```
+
+</details>
 
 ---
 
 ## Contributing
 
-Issues and PRs welcome. Some ideas worth tackling:
+Issues and pull requests are welcome. Run the offline test suite with:
 
-- Make region / locale configurable via env vars instead of editing `src/auth.js`
+```bash
+npm test
+```
+
+(it runs `test/*.test.mjs` with the Node test runner and needs no Amazon account). Ideas worth tackling:
+
+- Make region/locale configurable via env vars instead of editing `src/auth.js`
 - Expose more `alexa-remote2` capabilities (timers, alarms, music providers)
-- Add an automated test suite (currently none — verification is manual)
-- Docker image for easier deployment
 
 ---
+
+## Disclaimer
+
+This project uses Amazon's unofficial, undocumented Alexa API through `alexa-remote2`. It is not affiliated with or endorsed by Amazon, and the API can change or break without notice. Use it at your own risk and only with accounts you own.
 
 ## Acknowledgments
 
-- [Apollon77](https://github.com/Apollon77) for maintaining [`alexa-remote2`](https://github.com/Apollon77/alexa-remote), which does the actual heavy lifting of talking to Amazon.
+- [Apollon77](https://github.com/Apollon77) for maintaining [`alexa-remote2`](https://github.com/Apollon77/alexa-remote), which does the heavy lifting of talking to Amazon.
 - The [Model Context Protocol](https://modelcontextprotocol.io) team at Anthropic.
-
----
 
 ## License
 
