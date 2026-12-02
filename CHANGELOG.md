@@ -27,6 +27,15 @@ Bitácora cronológica de cambios significativos en este proyecto.
 - `routines.js` (nuevo, sin red): `findRoutineToDelete()` y `describeRoutine()`, con `test/routines.test.mjs`. `alexa-client.js`: `deleteRoutine()` vuelve a leer la lista antes de borrar.
 - Verificado contra una cuenta real: se borró una rutina existente (73 → 72 rutinas, solo desapareció esa).
 
+### Nuevas herramientas de dispositivos domóticos: `alexa_list_smarthome_summary`, `alexa_set_device_enabled`, `alexa_delete_smarthome_device`
+
+- `alexa_list_smarthome_summary` (solo lectura): nombre, `applianceId`, estado, categoría, fabricante y grupos de cada dispositivo. El listado completo pesa ~900k caracteres y no se puede leer en línea.
+- `alexa_set_device_enabled`: activa o desactiva un dispositivo con `setEnablementForSmarthomeDevice` de `alexa-remote2` (`PUT /api/phoenix/v2/appliance/{id}/enablement`). **Verificado contra una cuenta real** (2026-10-19): al desactivar un enchufe, «turn off» sobre ese enchufe respondió «This device is disabled…» y la consulta de estado devolvió `TargetApplianceDisabledException`; al reactivarlo volvió a `ENABLED` con el mismo estado.
+- `alexa_delete_smarthome_device`: borra la entrada con `DELETE /api/phoenix/appliance/{id}`. Se niega si algún grupo todavía lo lista. Los dispositivos de una skill vuelven a aparecer en el siguiente descubrimiento si no se quitan en la app del fabricante. **Verificado contra una cuenta real** (2026-10-19): se borraron dos entradas y la lista pasó de 42 a 40 sin que cambiara nada más.
+- Seguro por diseño: exigen `applianceId` **y** el nombre exacto (hay nombres repetidos, p. ej. «Living Room», «Braava jet»); si no coinciden, no cambian nada.
+- `devices.js` (nuevo, sin red): `findDeviceToChange()`, `groupsContaining()`, `assertNotInGroup()`, `summarizeDevices()`, con `test/devices.test.mjs`.
+- Corregido antes de publicar: la comprobación de grupos no funcionaba con datos reales. `getSmarthomeGroups()` devuelve `{ applianceGroups: [...] }` y `groupsContaining()` solo aceptaba un array, así que `alexa_delete_smarthome_device` nunca se negaba a borrar un dispositivo que un grupo todavía listaba (solo lo cumplía el test). Ahora acepta el objeto y rechaza cualquier forma desconocida en vez de leerla como «sin grupos». Además reconoce los ID fusionados (`mergedApplianceIds`) y la forma `{"dsn":…,"deviceType":…}` con la que los grupos listan los Echo, de modo que `alexa_list_smarthome_summary` ya no muestra `groups: []` para un Echo que sí está en un grupo. **Verificado contra una cuenta real** (solo lectura): los 7 Echo/TV/AC de prueba salen con sus grupos y la comprobación se niega a borrar un Echo agrupado.
+
 ## 2026-11-09 — v1.1.2
 
 ### Dependencias al día y vulnerabilidades corregidas
