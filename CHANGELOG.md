@@ -11,7 +11,7 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 ---
 
-## Sin publicar
+## 2026-12-02 — v1.2.0
 
 ### Modo remoto (HTTP) y Docker
 
