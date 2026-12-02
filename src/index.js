@@ -332,6 +332,7 @@ server.registerTool(
     title: 'Delete Alexa Routine',
     description:
       'Permanently delete one Alexa routine. Requires both its automationId and its exact name (from alexa_list_routines); nothing is deleted if they do not match. Returns the deleted routine definition so it can be recreated in the Alexa app if needed.',
+    annotations: { destructiveHint: true, idempotentHint: false },
     inputSchema: z.object({
       automationId: z
         .string()
@@ -548,6 +549,7 @@ server.registerTool(
     title: 'Summarize Smart Home Devices',
     description:
       'Read-only compact listing of smart home devices: name, applianceId, enablement, category, manufacturer and the groups each belongs to. Use this instead of alexa_list_smarthome_devices (very large) to pick the target for alexa_set_device_enabled or alexa_delete_smarthome_device.',
+    annotations: { readOnlyHint: true },
     inputSchema: z.object({}),
   },
   async () => {
@@ -579,6 +581,7 @@ server.registerTool(
     title: 'Enable or Disable Smart Home Device',
     description:
       'Enable or disable one smart home device in Alexa (the app\'s "Disable device" setting). Requires its applianceId and exact friendly name (from alexa_list_smarthome_summary); nothing changes if they do not match. A disabled device drops out of voice and group control, and routines that target it may stop working.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     inputSchema: z.object({
       applianceId: z
         .string()
@@ -622,6 +625,7 @@ server.registerTool(
     title: 'Delete Smart Home Device',
     description:
       'Remove one smart home device entry from Alexa. Requires its applianceId and exact friendly name (from alexa_list_smarthome_summary); nothing is deleted if they do not match, or if a group still lists the device. A device from a linked skill is discovered again unless it is removed in the vendor app or the skill is unlinked. Returns the removed device definition.',
+    annotations: { destructiveHint: true, idempotentHint: false },
     inputSchema: z.object({
       applianceId: z
         .string()
@@ -807,6 +811,7 @@ server.registerTool(
     title: 'Get Voice History',
     description:
       'Read-only. List what was said to each Echo during a daily time window (night hours by default) over the last N days: which Echo heard it, the transcript, and what Alexa answered. Useful for finding out which device or request triggered an unexpected action.',
+    annotations: { readOnlyHint: true },
     inputSchema: z.object({
       days: z
         .number()

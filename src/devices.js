@@ -124,5 +124,9 @@ export function summarizeDevices(devices, groups = []) {
         groups: groupsContaining(groups, d),
       };
     })
-    .sort((a, b) => a.name.localeCompare(b.name) || a.applianceId.localeCompare(b.applianceId));
+    .sort(
+      (a, b) =>
+        (a.name || '').localeCompare(b.name || '') ||
+        (a.applianceId || '').localeCompare(b.applianceId || '')
+    );
 }

@@ -214,7 +214,13 @@ export class AlexaClient {
       if (ds.entity && ds.entity.entityId) missing.delete(ds.entity.entityId);
     }
     if (missing.size) {
-      const retry = await query([...missing], 'ENTITY');
+      let retry;
+      try {
+        retry = await query([...missing], 'ENTITY');
+      } catch {
+        // Keep the APPLIANCE answer (and its errors) if the retry itself fails.
+        return result;
+      }
       result.deviceStates = (result.deviceStates || []).concat(
         retry.deviceStates || []
       );

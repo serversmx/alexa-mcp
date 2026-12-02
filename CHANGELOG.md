@@ -13,6 +13,20 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 ## Sin publicar
 
+### `alexa_query_device` ya lee los sensores del Echo (PR #4)
+
+- Los sensores integrados del Echo (temperatura, movimiento, luz) son componentes del dispositivo y `/api/phoenix/state` solo responde por ellos con `entityType: "ENTITY"`. Antes siempre fallaban con `TargetApplianceNotFoundException`. Ahora se consulta como `APPLIANCE` y lo que Amazon rechace se reintenta como `ENTITY`.
+- Si el reintento falla, se conserva la respuesta de `APPLIANCE` en vez de perderla.
+
+### Integración de los PRs #1–#4 y ajustes
+
+- Las tools que borran o cambian cosas llevan anotaciones MCP (`destructiveHint`, `readOnlyHint`) para que el cliente distinga las de solo lectura de las destructivas.
+- `summarizeDevices()` ya no truena si un dispositivo no tiene nombre.
+- `test/query.test.mjs`: pruebas sin red del reintento `ENTITY` y de la guarda de arriba. `npm test` corre 4 archivos.
+- `npm audit fix`: `cross-spawn` (crítica), `http-proxy-middleware` y `ws` (altas), todas dependencias indirectas del proxy de `npm run auth`. Quedan 3 bajas de `cookie` vía `alexa-cookie2` (upstream, sin fix).
+- `package.json`: URLs del repo apuntan a `serversmx/alexa-mcp`.
+- Son 23 tools en total.
+
 ### Nueva herramienta `alexa_get_voice_history` (solo lectura)
 
 - Lista lo que se le dijo a cada Echo en una franja horaria diaria (por defecto de noche, 22–07) de los últimos N días: dispositivo, transcripción y respuesta de Alexa. Sirve para averiguar qué Echo disparó una acción inesperada.

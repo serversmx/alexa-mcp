@@ -22,13 +22,13 @@
   ],
   "author": "Renato Ascencio",
   "license": "MIT",
-  "homepage": "https://github.com/RenatoAscencio/alexa-mcp#readme",
+  "homepage": "https://github.com/serversmx/alexa-mcp#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RenatoAscencio/alexa-mcp.git"
+    "url": "git+https://github.com/serversmx/alexa-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/RenatoAscencio/alexa-mcp/issues"
+    "url": "https://github.com/serversmx/alexa-mcp/issues"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
