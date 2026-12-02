@@ -74,3 +74,33 @@ assert.equal(isMeaningful({ said: 'turn on the lights' }), true);
   await Promise.all([c.init(), c.init(), c.init()]);
   assert.equal(inits, 1);
 }
+
+// 8. Group members that are not plain strings also block the delete.
+assert.throws(
+  () => assertNotInGroup({ applianceGroups: [{ name: 'Room', applianceIds: [{ applianceId: 'D' }] }] },
+    { legacyAppliance: { applianceId: 'D' } }, 'Lamp'),
+  /Could not read the members/
+);
+
+// 9. Records from a page that was split are kept even if the budget runs out.
+{
+  const page = Array.from({ length: 10 }, (_, i) => ({ timestamp: 100 + i, serialNumber: 'S' }));
+  const r = await collectHistory(async () => page, [[0, 86_400_000]], { maxRequests: 1 });
+  assert.equal(r.records.length, 10);
+  assert.equal(r.budgetExhausted, true);
+}
+
+// 10. Wake-word-only utterances are dropped.
+assert.equal(isMeaningful({ said: 'what time is it', wakeWordOnly: true }), false);
+
+// 11. A failed re-read is retried, not treated as proof of failure.
+{
+  let deleted = false, reads = 0;
+  const c = ready({ httpsGet: (path, cb) => { deleted = true; cb(null, {}); } });
+  c.getRoutines = async () => {
+    reads++;
+    if (reads === 2) throw new Error('timeout');
+    return deleted ? [] : [routine];
+  };
+  assert.equal((await c.deleteRoutine('R1', 'Bedtime')).automationId, 'R1');
+}

@@ -88,6 +88,8 @@ export async function collectHistory(
     requests++;
     const page = await fetchFn(start, end);
     const inWindow = page.filter((r) => r.timestamp >= start && r.timestamp <= end);
+    // Keep what this page brought even if the halves below run out of budget.
+    for (const r of inWindow) byKey.set(`${r.timestamp}|${r.serialNumber}`, r);
     if (inWindow.length >= pageCap) {
       if (end - start > minWindowMs) {
         const mid = Math.floor((start + end) / 2);
@@ -131,5 +133,5 @@ const NOISE = new Set(['', ',', 'alexa', 'echo', 'computer', 'amazon', 'ziggy', 
 
 /** True for records worth showing: something was actually said. */
 export function isMeaningful(record) {
-  return !NOISE.has(String(record.said || '').trim().toLowerCase());
+  return !record.wakeWordOnly && !NOISE.has(String(record.said || '').trim().toLowerCase());
 }

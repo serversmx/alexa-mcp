@@ -376,10 +376,14 @@ export class AlexaClient {
    * success, so a write is only reported as done once a fresh read shows it.
    * Retries a few times because Amazon's lists can lag behind the write.
    */
-  async _confirm(check, failMessage, { attempts = 3, delayMs = this.confirmDelayMs ?? 1500 } = {}) {
+  async _confirm(check, failMessage, { attempts = 4, delayMs = this.confirmDelayMs ?? 2000 } = {}) {
     for (let i = 0; i < attempts; i++) {
       if (i) await new Promise((r) => setTimeout(r, delayMs));
-      if (await check()) return;
+      try {
+        if (await check()) return;
+      } catch {
+        // A failed re-read is "not confirmed yet", not proof the write failed.
+      }
     }
     throw new Error(failMessage);
   }
@@ -535,6 +539,7 @@ export class AlexaClient {
               serialNumber: r.deviceSerialNumber,
               said: r.description?.summary || '',
               alexa: r.alexaResponse || '',
+              wakeWordOnly: r.data?.utteranceType === 'WAKE_WORD_ONLY',
             }))
           );
         }

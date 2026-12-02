@@ -94,7 +94,9 @@ export function groupsContaining(groups, device) {
 
 /** Refuse to delete a device that a group still lists, so no group is left with a dead entry. */
 export function assertNotInGroup(groups, device, name) {
-  const odd = groupListOf(groups).filter((g) => !Array.isArray(g.applianceIds));
+  const odd = groupListOf(groups).filter(
+    (g) => !Array.isArray(g.applianceIds) || g.applianceIds.some((m) => typeof m !== 'string')
+  );
   if (odd.length > 0) {
     throw new Error(
       `Could not read the members of group(s): ${odd.map((g) => g.name).join(', ')}. Nothing deleted.`
