@@ -11,6 +11,20 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 ---
 
+## 2026-12-03 — v1.3.0
+
+### Listener OAuth opcional (claude.ai / ChatGPT)
+
+- `src/oauth.js`: segundo listener HTTP en `OAUTH_PORT`, en el mismo proceso (una sola sesión de Amazon). Solo acepta JWT de un proveedor OIDC (`OAUTH_ISSUER`, `OAUTH_JWKS_URL`); nunca el bearer estático. Exige `typ: at+jwt`, `iss` exacto, `aud` de valor único igual a `OAUTH_RESOURCE`, `exp`, el scope `OAUTH_SCOPE` y que `sub` y `client_id`/`azp` estén en listas explícitas (`OAUTH_ALLOWED_SUBJECTS`, `OAUTH_ALLOWED_CLIENT_IDS`). Publica `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728) y responde 401 con `resource_metadata`.
+- Lista blanca de tools (`OAUTH_ALLOWED_TOOLS`): las demás no se registran, así que no aparecen en `tools/list` ni se pueden llamar. Una tool nueva queda fuera hasta que se añada.
+- JWKS con caché propio: refresco en segundo plano cada 10 min, claves en caché hasta 24 h si la descarga falla, refresco forzado por `kid` desconocido (cooldown 30 s), caché negativo de 15 s y precarga al arrancar. 503 + `Retry-After` solo sin claves utilizables. Descarga por `node:https` con `autoSelectFamilyAttemptTimeout` de 2 s (contra los ETIMEDOUT sin IPv6).
+- Ruta OAuth: cuerpo de 64 KiB como máximo, solo `application/json`, sin lotes JSON-RPC; timeouts propios del servidor. Auditoría en stderr (`oauth_tool_call`, `oauth_denied`, `oauth_tool_blocked`) sin tokens ni argumentos.
+- Cerrado por defecto: configuración OAuth parcial o inválida impide arrancar. Sin variables `OAUTH_*`, todo sigue como en 1.2.0.
+- `src/http-app.js`: el listener estático se extrajo sin cambios de comportamiento.
+- Dependencia nueva: `jose`. El modo HTTP/OAuth requiere Node ≥ 20 (stdio sigue en ≥ 18).
+- `test/oauth.test.mjs`: pruebas sin red de cada guarda (comprobadas quitando la guarda), del caché JWKS y de un servidor HTTP real.
+- Diseño revisado por Codex antes de construir; implementación de Codex con revisión cruzada de Claude.
+
 ## 2026-12-02 — v1.2.0
 
 ### Modo remoto (HTTP) y Docker

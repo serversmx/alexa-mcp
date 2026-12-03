@@ -168,7 +168,7 @@ Tools marked ⚠️ change or delete things. Three of them (`alexa_delete_routin
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 18 or newer for stdio; HTTP/OAuth mode requires Node.js ≥ 20
 - An Amazon account with at least one registered Alexa/Echo device
 - An MCP client such as [Claude Desktop](https://claude.ai/download) or Claude Code
 
@@ -284,6 +284,60 @@ docker run -d --name alexa-mcp \
 Mount the whole directory, not just `auth.json`: token refreshes are written next to it (`auth.json.prev` is kept as a backup). Give each deployment its own session. Two processes refreshing the same registration can invalidate each other. Put a TLS reverse proxy in front if the endpoint leaves your LAN.
 
 </details>
+
+---
+
+## Optional OAuth listener (claude.ai / ChatGPT)
+
+`node src/http.js` can also serve OAuth on a separate port in the same process,
+sharing the Amazon account. This listener accepts **only JWT access tokens**;
+`MCP_ACCESS_TOKEN` continues to protect the existing listener on `PORT` (default
+`3000`) and is never accepted by the OAuth listener.
+
+Set all of these variables to enable OAuth; leave all `OAUTH_` variables unset to disable it. Any partial OAuth configuration prevents startup:
+
+```dotenv
+OAUTH_ISSUER=https://auth.example.com/oidc
+OAUTH_JWKS_URL=https://auth.example.com/oidc/jwks
+OAUTH_RESOURCE=https://mcp.example.com/mcp
+OAUTH_SCOPE=mcp:access
+OAUTH_ALLOWED_SUBJECTS=example-subject
+OAUTH_ALLOWED_CLIENT_IDS=example-client
+OAUTH_ALLOWED_TOOLS=alexa_list_devices,alexa_list_groups
+OAUTH_PORT=3001
+# Optional, default ES384; supported: ES256, ES384, RS256
+OAUTH_JWT_ALGORITHMS=ES384
+```
+
+`OAUTH_PORT` must differ from `PORT`. URLs require HTTPS; JWKS must share the
+issuer origin, and the resource path must be exactly `/mcp`. Allowlists are
+comma-separated, nonempty, and reject wildcards. Configure the identity provider
+to issue tokens with this exact issuer, resource audience, scope, subject and
+`client_id` or `azp` (both must match if present). Tokens require `typ: at+jwt`;
+the audience must be the exact resource string or a single-element array containing it.
+
+JWKS downloads use a 10-second deadline and a 64 KiB response limit. Good keys
+are cached for 10 minutes; an unknown `kid` triggers a refresh with a 30-second
+cooldown. JWKS is preloaded asynchronously at startup. Concurrent requests share
+the download. If a refresh fails, cached
+keys younger than 24 hours remain usable and a safe warning is logged to stderr.
+Without usable keys, authentication returns `503 temporarily_unavailable` with
+`Retry-After: 10`; failures without usable keys are cached for 15 seconds. An
+unknown key with a fresh JWKS returns `401`.
+
+Do not publish the OAuth port on the host; expose it only behind a proxy with request rate limits.
+Route the public HTTPS endpoint to the OAuth port, including
+`/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-protected-resource/mcp`. Keep the existing listener's proxy
+and Cloudflare Access configuration. OAuth requests with `Origin` are rejected.
+Expose only the tools each client needs: excluded tools cannot be listed or
+called. Each OAuth tool execution writes one JSON audit record to stderr with
+subject, client, tool name and success status, without arguments or results.
+OAuth denials (`401`/`403`/`503`) and blocked tool calls also emit JSON audit
+records; subject and client are included only after cryptographic verification.
+OAuth requests require `application/json`, accept a single JSON-RPC object, and
+limit the body to 64 KiB. The OAuth server limits request time to 30 seconds,
+header time to 15 seconds, and headers to 16 KiB.
 
 ---
 
