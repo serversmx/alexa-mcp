@@ -11,6 +11,7 @@
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-yellow.svg"></a>
   <a href="https://nodejs.org"><img alt="Node.js >= 18" src="https://img.shields.io/badge/node-%3E%3D18-brightgreen"></a>
   <a href="https://modelcontextprotocol.io"><img alt="MCP" src="https://img.shields.io/badge/MCP-server-6c5ce7"></a>
+  <a href="https://github.com/serversmx/alexa-mcp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/serversmx/alexa-mcp?color=00caff"></a>
   <img alt="23 tools" src="https://img.shields.io/badge/tools-23-00caff">
   <a href="https://github.com/serversmx/alexa-mcp/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/serversmx/alexa-mcp?style=social"></a>
 </p>
@@ -29,11 +30,19 @@ Once connected, just talk to Claude:
 - *"Which Echo turned on the lights last night?"*
 - *"Set the bedroom speaker to 30% and enable Do Not Disturb."*
 
-Illustrative example (the exact wording of replies will vary):
+<p align="center">
+  <img src="docs/assets/voice-history.png" alt="alexa_get_voice_history listing what each Echo heard overnight and what Alexa replied" width="100%">
+</p>
+<p align="center"><sub>Real output of alexa-mcp 1.2.0 run against sample data: fictional devices, no Amazon account.</sub></p>
 
-> **You:** Which Echo turned on the lights last night?
->
-> **Claude:** *(calls `alexa_get_voice_history` for the night hours of the last day)* At 02:14 the "Hallway Echo" heard "turn on the lights" and Alexa answered "OK". No other device heard anything around that time.
+## What's new in 1.2.0
+
+- **Remote mode.** `src/http.js` serves MCP over Streamable HTTP behind a bearer token, with a Dockerfile, so one server can run on a home server or VPS for every client. See [Remote mode](#remote-mode-http--docker).
+- **Echo built-in sensors.** `alexa_query_device` now reads the temperature, motion and light sensors inside Echo devices.
+- **Voice history.** `alexa_get_voice_history` shows what each Echo heard in a nightly (or custom) window and what Alexa answered.
+- **Safer writes.** Tools that change or delete things carry MCP `destructiveHint` / `readOnlyHint` annotations and only report success after a fresh read confirms the change. Deleting a device refuses while a group still lists it.
+
+Full details in the [changelog](./CHANGELOG.md).
 
 ---
 
@@ -85,6 +94,11 @@ The server runs locally, talks to your MCP client over stdio, and talks to Amazo
 
 23 tools, grouped by domain. Tools marked ⚠️ change or delete things, see [Safety checks](#safety-checks).
 
+<details>
+<summary>All 23 tools at a glance</summary>
+<p align="center"><img src="docs/assets/tools.png" alt="tools/list output of alexa-mcp 1.2.0, grouped by domain" width="100%"></p>
+</details>
+
 ### Devices
 
 | Tool | What it does |
@@ -111,6 +125,9 @@ The server runs locally, talks to your MCP client over stdio, and talks to Amazo
 | `alexa_query_device` | Read the current state of one or more devices (on/off, brightness, temperature...) |
 | ⚠️ `alexa_set_device_enabled` | Enable or disable one device (the app's "Disable device" setting) |
 | ⚠️ `alexa_delete_smarthome_device` | Remove one device entry. Refuses if a group still lists it. Skill-linked devices reappear on the next discovery unless removed in the vendor app |
+
+<p align="center"><img src="docs/assets/smart-home.png" alt="alexa_list_smarthome_summary and alexa_query_device reading an Echo temperature sensor" width="100%"></p>
+<p align="center"><sub>Sample data, fictional devices.</sub></p>
 
 ### Groups and rooms
 
