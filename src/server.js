@@ -10,14 +10,44 @@ const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8')
 );
 
-const client = new AlexaClient();
+let client;
 
-export function createServer() {
+export function createServer(options = {}) {
+client ??= new AlexaClient();
 const server = new McpServer({
   name: 'alexa-mcp-server',
   version,
 });
 
+const allowed = options.allowedTools === undefined ? null : new Set(options.allowedTools);
+const register = server.registerTool.bind(server);
+server.registerTool = (name, config, callback) => {
+  if (allowed && !allowed.has(name)) return;
+  if (!options.audit) return register(name, config, callback);
+  return register(name, config, async (...args) => {
+    let ok = false;
+    try {
+      const result = await callback(...args);
+      ok = !result?.isError;
+      return result;
+    } finally {
+      console.error(JSON.stringify({ event: 'oauth_tool_call', sub: options.audit.sub,
+        client: options.audit.clientId, tool: name, ok }));
+    }
+  });
+};
+registerTools(server);
+return server;
+}
+
+// Collect names from the actual registrations without creating an Alexa client.
+export function toolNames() {
+  const names = [];
+  registerTools({ registerTool: name => names.push(name) });
+  return names;
+}
+
+function registerTools(server) {
 // ============================================================
 // TOOL: List Echo Devices
 // ============================================================
@@ -901,5 +931,4 @@ server.registerTool(
   }
 );
 
-return server;
 }
