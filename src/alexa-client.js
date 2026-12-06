@@ -11,6 +11,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { homedir } from 'os';
 import { findRoutineToDelete } from './routines.js';
+import { resolveLanguage, languageOptions } from './locale.js';
 import { findDeviceToChange, assertNotInGroup, isEnablement } from './devices.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -69,6 +70,9 @@ export class AlexaClient {
       );
     }
 
+    // ALEXA_MCP_LANGUAGE wins; otherwise the language chosen at login.
+    const language = resolveLanguage(process.env, savedAuth.language);
+
     const registration = savedAuth.formerRegistrationData;
     const seenTokenDate = registration && registration.tokenDate;
 
@@ -87,6 +91,7 @@ export class AlexaClient {
           cookie: fresh.localCookie,
           formerRegistrationData: fresh,
           amazonPage: fresh.amazonPage || savedAuth.amazonPage || 'amazon.com',
+          language: savedAuth.language || language,
           authenticatedAt: savedAuth.authenticatedAt,
           refreshedAt: new Date().toISOString(),
         });
@@ -112,8 +117,7 @@ export class AlexaClient {
           proxyOwnIp: '127.0.0.1',
           proxyPort: 0,
           amazonPage: savedAuth.amazonPage || 'amazon.com',
-          acceptLanguage: 'es-MX',
-          amazonPageProxyLanguage: 'es_MX',
+          ...languageOptions(language),
           useWsMqtt: false,
           cookieRefreshInterval: 4 * 24 * 60 * 60 * 1000, // 4 days
         },

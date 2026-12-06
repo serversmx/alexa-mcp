@@ -62,7 +62,7 @@ npm install
 npm run auth
 ```
 
-Open the printed URL (`http://localhost:3457`), sign in with your normal Amazon account, and the session is saved locally.
+Open the printed URL (`http://localhost:3457`), pick your language and Amazon site, sign in with your normal Amazon account, and the session is saved locally.
 
 **3. Add it to your MCP client**
 
@@ -178,14 +178,29 @@ Tools marked ⚠️ change or delete things. Three of them (`alexa_delete_routin
 
 Amazon's Alexa API is private and needs a real browser login (no API keys). `npm run auth`:
 
-1. Starts a local HTTP proxy on `http://localhost:3457`.
-2. Prints a URL you open in your browser.
+1. Serves a small page on `http://localhost:3457` (this machine only) where you pick the language and Amazon site.
+2. Starts the Amazon login proxy on `http://localhost:3458` with your choice and sends your browser there.
 3. You sign in with your normal Amazon credentials (2FA/OTP works because it is the real Amazon page, proxied).
 4. The proxy captures the session and saves it to `.auth-data/auth.json` (mode `0600`, git-ignored).
 
 You only need to do this once. `alexa-remote2` refreshes tokens automatically. If you ever see `Authentication failed`, re-run `npm run auth`.
 
-> **Region note:** the helper defaults to `amazon.com` and the Spanish (`es-MX`) locale. If your account lives in another marketplace (`amazon.de`, `amazon.co.uk`, ...), edit `amazonPage` and `acceptLanguage` in `src/auth.js`. PRs to make this configurable are welcome.
+### Language and Amazon site
+
+The first page of `npm run auth` lets you pick the language (for the Amazon login page and Alexa's replies) and the Amazon site of your account. Picking a language suggests the usual site for it, for example `es-MX` → `amazon.com.mx`; change it if your account lives elsewhere.
+
+The language is saved in `auth.json`, so the server keeps using it with no extra setup. To change it later, run `npm run auth` again.
+
+Environment variables are optional. With `npm run auth` they only change what the picker pre-selects; set `ALEXA_MCP_LANGUAGE` in your MCP client's `env` to override the saved language for the server.
+
+```bash
+ALEXA_MCP_LANGUAGE=en-US npm run auth   # picker opens with English pre-selected
+```
+
+| Variable | Example values | Default |
+|---|---|---|
+| `ALEXA_MCP_LANGUAGE` | `es-MX`, `en-US`, `de-DE`, `en-GB` | `es-MX` |
+| `ALEXA_MCP_AMAZON_PAGE` | `amazon.com`, `amazon.com.mx`, `amazon.de`, `amazon.co.uk` | `amazon.com` |
 
 ### Multiple Alexa accounts
 
@@ -264,7 +279,7 @@ Besides stdio, the server can run as a remote MCP endpoint (Streamable HTTP), fo
 
 - Entry point: `node src/http.js`. MCP lives at `POST /mcp`, and `GET /healthz` is a liveness check. It only says the process is up, not that the Amazon session is valid.
 - Auth: every request needs `Authorization: Bearer <MCP_ACCESS_TOKEN>`. The server refuses to start unless the token has at least 32 random bytes (hex or base64), for example `openssl rand -hex 32`. Requests with an `Origin` header are rejected (no browser clients).
-- Env: `MCP_ACCESS_TOKEN` (required), `PORT` (default `3000`), `ALEXA_MCP_AUTH_DIR` (`/data` in the image).
+- Env: `MCP_ACCESS_TOKEN` (required), `PORT` (default `3000`), `ALEXA_MCP_AUTH_DIR` (`/data` in the image), `ALEXA_MCP_LANGUAGE` (optional).
 
 <details>
 <summary>Docker</summary>
@@ -346,7 +361,7 @@ header time to 15 seconds, and headers to 16 KiB.
 - `.auth-data/` (or your `ALEXA_MCP_AUTH_DIR`) holds your session cookies. Treat it like a password: anyone with that file can control your Alexa account. It is git-ignored; never commit or share it.
 - The auth file is written with mode `0600` (owner read/write only).
 - The server runs **locally** and talks to Amazon directly. No third-party services are involved.
-- In stdio mode the server opens no network port (only `npm run auth` briefly listens on `localhost:3457`). Remote mode listens on `PORT` and requires the bearer token on every request.
+- In stdio mode the server opens no network port (only `npm run auth` briefly listens: the picker on `localhost:3457`, then the Amazon login proxy on port `3458`). Remote mode listens on `PORT` and requires the bearer token on every request.
 
 <details>
 <summary>Known upstream advisory</summary>
@@ -367,8 +382,8 @@ header time to 15 seconds, and headers to 16 KiB.
 | `Authentication failed` / commands silently fail | Re-run `npm run auth` (with the right `ALEXA_MCP_AUTH_DIR` if you use several accounts) |
 | Commands "succeed" but the device does nothing | Check that the device is online in the official Alexa app |
 | MCP doesn't appear in Claude | Make sure the path in your client config is absolute, then restart the client |
-| Wrong language / region | Edit `amazonPage` and `acceptLanguage` in `src/auth.js`, then re-auth |
-| `EADDRINUSE` on port 3457 during auth | Stop whatever uses port 3457, or change `PROXY_PORT` in `src/auth.js` |
+| Wrong language / region | Re-run `npm run auth` and pick another language or site (see [Language and Amazon site](#language-and-amazon-site)) |
+| `Port 3457 is already in use` / `EADDRINUSE` during auth | Stop whatever uses port 3457 or 3458, or change `PICKER_PORT` / `PROXY_PORT` in `src/auth.js` |
 | Asked to log in again soon after authenticating | Upgrade to v1.1.1 or later. Earlier versions rotated the Amazon token on every start without saving it. The previous registration is kept in `auth.json.prev` |
 | One account works and the other doesn't | Confirm each server entry in your client config has its own `env.ALEXA_MCP_AUTH_DIR` |
 
@@ -391,6 +406,8 @@ alexa-mcp/
 │   ├── voice-history.js # Time windows and paging for alexa_get_voice_history
 │   ├── routines.js      # ID + name safety check for alexa_delete_routine
 │   ├── devices.js       # ID + name and group checks for the smart-home device tools
+│   ├── locale.js        # Language and Amazon site settings
+│   ├── auth-picker.js   # Language / Amazon site picker page for npm run auth
 │   └── auth.js          # Interactive auth flow (run once)
 ├── test/                # Offline tests (node --test)
 ├── docs/assets/         # README images
@@ -413,7 +430,6 @@ npm test
 
 (it runs `test/*.test.mjs` with the Node test runner and needs no Amazon account). Ideas worth tackling:
 
-- Make region/locale configurable via env vars instead of editing `src/auth.js`
 - Expose more `alexa-remote2` capabilities (timers, alarms, music providers)
 
 ---
