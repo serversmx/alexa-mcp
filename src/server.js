@@ -187,7 +187,7 @@ server.registerTool(
   {
     title: 'Send Text Command to Alexa',
     description:
-      'Send a text command to Alexa as if you spoke it. Example: "enciende las luces de la cocina"',
+      'Send a text command to Alexa as if you spoke it. Example: "turn on the kitchen lights"',
     inputSchema: z.object({
       serialNumber: z
         .string()
